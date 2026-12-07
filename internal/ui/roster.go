@@ -488,7 +488,7 @@ func filterRoster(roster []rosterIdentity, query string, selected map[string]boo
 	total := 0
 	for _, idn := range roster {
 		if idn.ID != AdminAgentID {
-			total++
+			total += candidateCount(idn)
 		}
 	}
 	shown := make([]rosterIdentity, 0, len(roster))
@@ -517,7 +517,20 @@ func filterRoster(roster []rosterIdentity, query string, selected map[string]boo
 		hidden = append(hidden, id)
 	}
 	sort.Strings(hidden)
-	return pickerModel{Roster: shown, Hidden: hidden, Query: q, Total: total, Shown: len(shown)}
+	shownCount := 0
+	for _, idn := range shown {
+		shownCount += candidateCount(idn)
+	}
+	return pickerModel{Roster: shown, Hidden: hidden, Query: q, Total: total, Shown: shownCount}
+}
+
+// candidateCount is the picker's unit: one per session. A project row stands
+// for every member it discloses, so "3 of 23" counts sessions, not rows.
+func candidateCount(idn rosterIdentity) int {
+	if len(idn.Members) > 0 {
+		return len(idn.Members)
+	}
+	return 1
 }
 
 func narrowIdentity(idn rosterIdentity, q string) (rosterIdentity, bool) {
@@ -541,8 +554,12 @@ func narrowIdentity(idn rosterIdentity, q string) (rosterIdentity, bool) {
 	return idn, true
 }
 
+// identityFieldsMatch matches the row itself — its project, or a solo
+// agent's own fields. It deliberately excludes Tip: a project's tooltip
+// lists every member title, so matching it would make any session-title
+// query select the whole project instead of narrowing to that session.
 func identityFieldsMatch(idn rosterIdentity, q string) bool {
-	for _, f := range []string{idn.Title, idn.Kind, idn.Hostname, idn.Workdir, idn.Tip} {
+	for _, f := range []string{idn.ID, idn.Title, idn.Kind, idn.Hostname, idn.Workdir} {
 		if containsFold(f, q) {
 			return true
 		}

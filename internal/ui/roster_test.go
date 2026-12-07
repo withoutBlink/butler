@@ -241,21 +241,22 @@ func TestFilterRosterKeepsSelection(t *testing.T) {
 	b := agent("other", "Other person", "pi", "h", "/p", "", 10)
 	groupA := agent("role-parser", "Port the parser", "opencode", "box", "/app", "s1", 5)
 	groupB := agent("role-other", "Unrelated notes", "opencode", "box", "/app", "s2", 4)
-	roster := groupRoster([]store.Agent{a, b, groupA, groupB}, map[string]store.ActivityView{
+	roster := pickRoster([]store.Agent{a, b, groupA, groupB}, map[string]store.ActivityView{
 		a.ID:      {State: store.ActivityOffline},
 		b.ID:      {State: store.ActivityOffline},
 		groupA.ID: {State: store.ActivityOffline},
 		groupB.ID: {State: store.ActivityOffline},
 	}, map[string]string{"opencode": "OpenCode"})
 
+	// Counts are sessions, not rows: 3 rows hold 4 candidates.
 	all := filterRoster(roster, "", nil)
-	if all.Total != 3 || all.Shown != 3 || len(all.Hidden) != 0 {
+	if all.Total != 4 || all.Shown != 4 || len(all.Hidden) != 0 || len(all.Roster) != 3 {
 		t.Fatalf("unfiltered: %+v", all)
 	}
 	// The full title is the tooltip, not something the filter throws away.
 	var found bool
 	for _, idn := range all.Roster {
-		if idn.ID == "long-1" && idn.Tip == long+" (long-1)" && idn.Title == long {
+		if idn.ID == "long-1" && idn.Tip == "codex — "+long+" (long-1)" && idn.Title == long {
 			found = true
 		}
 	}
@@ -263,24 +264,38 @@ func TestFilterRosterKeepsSelection(t *testing.T) {
 		t.Fatalf("long title missing from picker model: %+v", all.Roster)
 	}
 
+	// A session title narrows the project to that session — it must not
+	// match the project through its "invites ..." tooltip.
 	narrow := filterRoster(roster, "Port the", map[string]bool{"other": true, "ghost": true})
-	if narrow.Shown != 1 || narrow.Total != 3 {
+	if narrow.Shown != 1 || narrow.Total != 4 {
 		t.Fatalf("shown %d total %d", narrow.Shown, narrow.Total)
 	}
 	if len(narrow.Hidden) != 1 || narrow.Hidden[0] != "other" {
 		t.Fatalf("hidden selection: %v", narrow.Hidden)
 	}
-	var opencode rosterIdentity
+	var app rosterIdentity
 	for _, idn := range narrow.Roster {
-		if idn.Title == "OpenCode" {
-			opencode = idn
+		if idn.Title == "app" {
+			app = idn
 		}
 		if idn.Title == "Other person" {
 			t.Fatal("filter should drop Other person")
 		}
 	}
-	if opencode.ID != "role-parser" || opencode.Grouped || !strings.Contains(opencode.Tip, "Port the parser") {
-		t.Fatalf("session roles should be one teammate, inviting the recent one: %+v", opencode)
+	if !app.Grouped || len(app.Members) != 1 || app.Members[0].ID != "role-parser" || app.MemberLabel != "1 session" {
+		t.Fatalf("title query should narrow to one session: %+v", app)
+	}
+
+	// A member id narrows the same way.
+	byID := filterRoster(roster, "role-other", nil)
+	if byID.Shown != 1 || len(byID.Roster) != 1 || byID.Roster[0].Members[0].ID != "role-other" {
+		t.Fatalf("id query: %+v", byID)
+	}
+
+	// A project query keeps every session in it.
+	byDir := filterRoster(roster, "/app", nil)
+	if byDir.Shown != 2 || len(byDir.Roster) != 1 || len(byDir.Roster[0].Members) != 2 {
+		t.Fatalf("project query: %+v", byDir)
 	}
 }
 

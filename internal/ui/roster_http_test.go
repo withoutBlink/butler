@@ -139,6 +139,31 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 	if !strings.Contains(agents, `<details class="project" open>`) {
 		t.Fatalf("agents table projects should stay expanded:\n%s", agents)
 	}
+	// Filtering by a session title narrows the project to that session; it
+	// must not select the whole project through the "invites ..." tooltip.
+	fresp, ferr := client.Get(srv.URL + "/panel/picks?pick=" + url.QueryEscape("Review the board"))
+	if ferr != nil {
+		t.Fatalf("picks: %v", ferr)
+	}
+	fbody, _ := io.ReadAll(fresp.Body)
+	fresp.Body.Close()
+	fpage := string(fbody)
+	if !strings.Contains(fpage, `value="role-older-live"`) {
+		t.Fatalf("title filter should keep the matching session:\n%s", fpage)
+	}
+	if strings.Contains(fpage, `value="role-new"`) || strings.Contains(fpage, `value="role-ancient"`) {
+		t.Fatalf("title filter should drop the other sessions:\n%s", fpage)
+	}
+	if !strings.Contains(fpage, `class="roster-item grouped"`) || !strings.Contains(fpage, `<details class="project" open>`) {
+		t.Fatalf("a filtered project should render expanded:\n%s", fpage)
+	}
+	if !strings.Contains(fpage, "1 of 9") {
+		t.Fatalf("filter should count sessions, not rows:\n%s", fpage)
+	}
+	if strings.Contains(fpage, "no sessions match") {
+		t.Fatalf("title filter matched nothing:\n%s", fpage)
+	}
+
 	// The teammate label is the agents table's vocabulary, not the picker's.
 	if strings.Contains(form, ">OpenCode</span>") {
 		t.Fatalf("picker should name sessions, not the collapsed teammate:\n%s", form)

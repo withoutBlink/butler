@@ -20,7 +20,7 @@
 <h2>New session</h2>
 <form method="post" action="/panel/sessions" class="new-session-form">
 <input type="text" name="title" placeholder="Session title, e.g. “fix flaky integration tests”" required maxlength="200">
-{{if .Pickable}}<input type="search" name="pick" class="pick-filter" placeholder="Filter teammates" autocomplete="off" hx-get="/panel/picks" hx-trigger="keyup changed delay:200ms, search" hx-target="#picks" hx-swap="innerHTML" hx-include="this, #picks">
+{{if .Pickable}}<input type="search" name="pick" class="pick-filter" placeholder="Filter sessions" autocomplete="off" hx-get="/panel/picks" hx-trigger="keyup changed delay:200ms, search" hx-target="#picks" hx-swap="innerHTML" hx-include="this, #picks">
 <div id="picks">{{template "picks" .Picks}}</div>{{else}}<span class="hint">no agents registered yet — sessions with only you still work</span>{{end}}
 <button type="submit">Create session</button>
 </form>
@@ -44,22 +44,21 @@
 <h2>Agents</h2>
 <div class="agents-scroll">
 <table>
-<colgroup><col class="c-act"><col class="c-kind"><col class="c-title"><col class="c-host"><col class="c-dir"><col class="c-seen"><col class="c-kick"></colgroup>
-<thead><tr><th>Activity</th><th>Kind</th><th>Title</th><th>Host</th><th>Working directory</th><th>Seen</th><th></th></tr></thead>
+<colgroup><col class="c-act"><col class="c-kind"><col class="c-dir"><col class="c-host"><col class="c-seen"><col class="c-kick"></colgroup>
+<thead><tr><th>Activity</th><th>Kind</th><th>Working directory</th><th>Host</th><th>Seen</th><th></th></tr></thead>
 <tbody>
 {{range .Roster}}
 <tr>
 <td>{{template "activity" .Activity}}</td>
 <td class="clip" title="{{.Kind}}">{{.Kind}}</td>
-<td><div class="clip" title="{{.Tip}}"><span class="id">{{if .Title}}{{.Title}}{{else}}—{{end}}</span></div>
+<td><div class="id clip" title="{{if .Workdir}}{{.Workdir}}{{else}}{{.Title}}{{end}}">{{if .Workdir}}{{.Workdir}}{{else if .Title}}{{.Title}}{{else}}—{{end}}</div>
 {{if .Members}}<details class="project" open><summary>{{.MemberLabel}}</summary><ul class="session-list">{{range .Members}}{{template "roster-row" .}}{{end}}</ul></details>{{end}}
 </td>
 <td class="clip" title="{{.Hostname}}">{{if .Hostname}}{{.Hostname}}{{else}}—{{end}}</td>
-<td class="id clip" title="{{.Workdir}}">{{if .Workdir}}{{.Workdir}}{{else}}—{{end}}</td>
 <td>{{.LastTxt}}</td>
 <td>{{if .Kick}}{{template "roster-kick" .}}{{end}}</td>
 </tr>
-{{else}}<tr><td colspan="7">none</td></tr>{{end}}
+{{else}}<tr><td colspan="6">none</td></tr>{{end}}
 </tbody>
 </table>
 </div>

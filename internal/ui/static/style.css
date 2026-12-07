@@ -107,7 +107,7 @@ td a { color: var(--accent); text-decoration: none; font-weight: 600; }
 .agents-scroll .c-act { width: 96px; }
 .agents-scroll .c-kind { width: 88px; }
 .agents-scroll .c-host { width: 14%; }
-.agents-scroll .c-dir { width: 18%; }
+.agents-scroll .c-dir { width: 30%; }
 .agents-scroll .c-seen { width: 76px; }
 .agents-scroll .c-kick { width: 64px; }
 .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }

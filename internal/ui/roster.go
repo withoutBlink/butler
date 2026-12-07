@@ -145,27 +145,93 @@ func groupRoster(agents []store.Agent, activity map[string]store.ActivityView, k
 			}
 			members = append(members, buildTeammate([]store.Agent{solo}, activity, kindNames))
 		}
-		out = append(out, projectRows(dir, members)...)
+		out = append(out, projectRows(dir, members, teammateLabel)...)
 	}
 	for _, a := range unscoped {
 		out = append(out, soloRow(buildTeammate([]store.Agent{a}, activity, kindNames), ""))
 	}
 	disambiguateProjects(out)
-	sort.SliceStable(out, func(i, j int) bool {
-		li, lj := liveActivity(out[i].Activity.State), liveActivity(out[j].Activity.State)
+	sortRosterRows(out)
+	return out
+}
+
+// pickRoster is the new-session candidate list: every visible identity gets
+// its own checkbox, grouped under the project it works in. Unlike groupRoster
+// it does not collapse OpenCode's per-session roles — a butler session is a
+// meeting of roles, and only the invited role's OpenCode session reads it, so
+// the pick has to name the exact session instead of a teammate's
+// representative (the newest live one). The agents table stays compact; the
+// picker is the place where a single session must be reachable.
+func pickRoster(agents []store.Agent, activity map[string]store.ActivityView, kindNames map[string]string) []rosterIdentity {
+	projects := map[string][]store.Agent{}
+	var projectOrder []string
+	var unscoped []store.Agent
+	for _, a := range agents {
+		dir, ok := projectDir(a.Workdir)
+		if !ok {
+			unscoped = append(unscoped, a)
+			continue
+		}
+		if _, seen := projects[dir]; !seen {
+			projectOrder = append(projectOrder, dir)
+		}
+		projects[dir] = append(projects[dir], a)
+	}
+	var out []rosterIdentity
+	for _, dir := range projectOrder {
+		members := make([]rosterMember, 0, len(projects[dir]))
+		for _, a := range projects[dir] {
+			members = append(members, pickMember(a, activity, kindNames))
+		}
+		out = append(out, projectRows(dir, members, sessionLabel)...)
+	}
+	for _, a := range unscoped {
+		out = append(out, soloRow(pickMember(a, activity, kindNames), ""))
+	}
+	disambiguateProjects(out)
+	sortRosterRows(out)
+	return out
+}
+
+// pickMember is one invite candidate: the session itself, titled with its
+// display name (the OpenCode session title), never collapsed into a teammate.
+func pickMember(a store.Agent, activity map[string]store.ActivityView, kindNames map[string]string) rosterMember {
+	title := sessionTitle(a)
+	kind := kindNames[a.Kind]
+	if kind == "" {
+		kind = a.Kind
+	}
+	tip := labelTip(title, a.ID)
+	if kind != "" {
+		tip = kind + " — " + tip
+	}
+	return rosterMember{
+		ID:       a.ID,
+		Title:    title,
+		Tip:      tip,
+		Kind:     a.Kind,
+		Hostname: a.Hostname,
+		Activity: activity[a.ID],
+		recency:  agentRecency(a),
+		lastTxt:  seenText(seenAt(a)),
+	}
+}
+
+func sortRosterRows(rows []rosterIdentity) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		li, lj := liveActivity(rows[i].Activity.State), liveActivity(rows[j].Activity.State)
 		if li != lj {
 			return li
 		}
-		if !out[i].recency.Equal(out[j].recency) {
-			return out[i].recency.After(out[j].recency)
+		if !rows[i].recency.Equal(rows[j].recency) {
+			return rows[i].recency.After(rows[j].recency)
 		}
-		ti, tj := strings.ToLower(out[i].Title), strings.ToLower(out[j].Title)
+		ti, tj := strings.ToLower(rows[i].Title), strings.ToLower(rows[j].Title)
 		if ti != tj {
 			return ti < tj
 		}
-		return out[i].ID < out[j].ID
+		return rows[i].ID < rows[j].ID
 	})
-	return out
 }
 
 func projectDir(workdir string) (string, bool) {
@@ -176,7 +242,7 @@ func projectDir(workdir string) (string, bool) {
 	return w, true
 }
 
-func projectRows(dir string, members []rosterMember) []rosterIdentity {
+func projectRows(dir string, members []rosterMember, label func(int) string) []rosterIdentity {
 	sortMembers(members)
 	if len(members) == 1 {
 		return []rosterIdentity{soloRow(members[0], dir)}
@@ -199,7 +265,7 @@ func projectRows(dir string, members []rosterMember) []rosterIdentity {
 		Hostname:    host,
 		Grouped:     true,
 		Members:     members,
-		MemberLabel: teammateLabel(len(members)),
+		MemberLabel: label(len(members)),
 		Activity:    members[0].Activity,
 		LastTxt:     seenText(members[0].recency),
 		recency:     members[0].recency,
@@ -336,6 +402,15 @@ func teammateLabel(n int) string {
 	return fmt.Sprintf("%d teammates", n)
 }
 
+// sessionLabel counts invite candidates: in the picker each member is one
+// session, not a teammate whose sessions were collapsed.
+func sessionLabel(n int) string {
+	if n == 1 {
+		return "1 session"
+	}
+	return fmt.Sprintf("%d sessions", n)
+}
+
 func seenText(t time.Time) string {
 	if t.IsZero() {
 		return "never"
@@ -400,9 +475,11 @@ type pickerModel struct {
 }
 
 // filterRoster narrows the picker. An empty query returns every non-admin
-// row. A query matches a project path or a teammate name. selected values
+// row. A query matches a project path or a member name. selected values
 // that belong to the roster but are not on screen — an agent id or a
 // project token — come back in Hidden so the filter cannot drop a check.
+// The rows it narrows count sessions: the picker's unit, not the agents
+// table's teammate.
 func filterRoster(roster []rosterIdentity, query string, selected map[string]bool) pickerModel {
 	q := strings.TrimSpace(query)
 	if utf8.RuneCountInString(q) > 200 {
@@ -460,7 +537,7 @@ func narrowIdentity(idn rosterIdentity, q string) (rosterIdentity, bool) {
 		return rosterIdentity{}, false
 	}
 	idn.Members = matched
-	idn.MemberLabel = teammateLabel(len(matched))
+	idn.MemberLabel = sessionLabel(len(matched))
 	return idn, true
 }
 

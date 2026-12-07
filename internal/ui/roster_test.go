@@ -310,3 +310,47 @@ func memberIDs(members []rosterMember) string {
 	}
 	return strings.Join(out, ",")
 }
+
+// The new-session picker names sessions, not one collapsed teammate: every
+// registered OpenCode session in a project is its own candidate, because only
+// the invited role's session reads the meeting.
+func TestPickRosterListsEverySession(t *testing.T) {
+	r1 := agent("role-a", "Ship the parser", "opencode", "box", "/work/app", "s1", 50)
+	r2 := agent("role-b", "Review the board", "opencode", "box", "/work/app", "s2", 40)
+	r3 := agent("role-c", "Ancient notes", "opencode", "box", "/work/app", "s3", 10)
+	codex := agent("codex-1", "Codex", "codex", "box", "/work/app", "", 30)
+	pi := agent("pi-1", "Pi", "pi", "box", "/work/pi", "", 20)
+	roster := pickRoster([]store.Agent{r1, r2, r3, codex, pi}, map[string]store.ActivityView{
+		r1.ID:    {State: store.ActivityIdle},
+		codex.ID: {State: store.ActivityOffline},
+		pi.ID:    {State: store.ActivityOffline},
+	}, map[string]string{"opencode": "OpenCode"})
+
+	if len(roster) != 2 {
+		t.Fatalf("rows: %v", titles(roster))
+	}
+	app := roster[0]
+	if app.ID != "project:/work/app" || !app.Grouped || app.MemberLabel != "4 sessions" {
+		t.Fatalf("app project: %+v", app)
+	}
+	got := map[string]bool{}
+	for _, m := range app.Members {
+		got[m.ID] = true
+	}
+	for _, want := range []string{"role-a", "role-b", "role-c", "codex-1"} {
+		if !got[want] {
+			t.Fatalf("missing session %s from %s", want, memberIDs(app.Members))
+		}
+	}
+	if len(got) != 4 {
+		t.Fatalf("members: %s", memberIDs(app.Members))
+	}
+	for _, m := range app.Members {
+		if m.Title == "OpenCode" {
+			t.Fatalf("a session was collapsed into the teammate label: %+v", m)
+		}
+	}
+	if piRow := roster[1]; piRow.Grouped || piRow.ID != "pi-1" {
+		t.Fatalf("solo project: %+v", piRow)
+	}
+}

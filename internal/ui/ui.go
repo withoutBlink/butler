@@ -402,7 +402,7 @@ func (p *Panel) dashboard(w http.ResponseWriter, r *http.Request) {
 		rows[i].Shown, rows[i].More, rows[i].MoreLabel = condenseParticipants(people)
 	}
 	roster := p.groupVisible(ctx, agents, snap.ByAgent)
-	picks := filterRoster(roster, "", nil)
+	picks := filterRoster(p.pickVisible(ctx, agents, snap.ByAgent), "", nil)
 	p.render(w, http.StatusOK, "dashboard.tmpl", dashData{Sessions: rows, Roster: roster, Picks: picks, Pickable: picks.Total > 0, Notice: p.sessions.takeNotice(p.panelToken(r))})
 }
 
@@ -427,11 +427,11 @@ func (p *Panel) picks(w http.ResponseWriter, r *http.Request) {
 			selected[id] = true
 		}
 	}
-	roster := p.groupVisible(ctx, agents, p.loadActivity(ctx).ByAgent)
-	p.renderFragment(w, "picks", filterRoster(roster, r.URL.Query().Get("pick"), selected))
+	picks := p.pickVisible(ctx, agents, p.loadActivity(ctx).ByAgent)
+	p.renderFragment(w, "picks", filterRoster(picks, r.URL.Query().Get("pick"), selected))
 }
 
-func (p *Panel) groupVisible(ctx context.Context, agents []store.Agent, byAgent map[string]store.ActivityView) []rosterIdentity {
+func (p *Panel) kindNames(ctx context.Context) map[string]string {
 	kindNames := map[string]string{}
 	if kinds, err := p.Store.ListKinds(ctx); err != nil {
 		p.Log.Error("list kinds", "err", err)
@@ -440,7 +440,19 @@ func (p *Panel) groupVisible(ctx context.Context, agents []store.Agent, byAgent 
 			kindNames[k.ID] = k.DisplayName
 		}
 	}
-	return groupRoster(agents, byAgent, kindNames)
+	return kindNames
+}
+
+func (p *Panel) groupVisible(ctx context.Context, agents []store.Agent, byAgent map[string]store.ActivityView) []rosterIdentity {
+	return groupRoster(agents, byAgent, p.kindNames(ctx))
+}
+
+// pickVisible builds the new-session candidate list. It does not collapse
+// OpenCode's per-session roles: each registered session is its own candidate,
+// because a butler session is a meeting of roles and only the invited role's
+// session will read it. The agents table keeps the compact teammate view.
+func (p *Panel) pickVisible(ctx context.Context, agents []store.Agent, byAgent map[string]store.ActivityView) []rosterIdentity {
+	return pickRoster(agents, byAgent, p.kindNames(ctx))
 }
 
 // createSession handles the dashboard "New session" form: a title plus a
@@ -450,9 +462,9 @@ func (p *Panel) groupVisible(ctx context.Context, agents []store.Agent, byAgent 
 // An agent can be in any number of sessions at once.
 //
 // A project checkbox posts "project:" plus the working directory. That
-// expands to the live (or most recently seen) role of each teammate in the
-// project — not every historical OpenCode session, and not the hidden
-// app-level client. A nested teammate posts that role's id alone.
+// expands to every invite candidate in the project — each OpenCode session
+// (role) separately, never the hidden app-level client. A nested checkbox
+// posts that session's id alone.
 func (p *Panel) createSession(w http.ResponseWriter, r *http.Request) {
 	if !p.requirePanel(w, r) {
 		return
@@ -507,8 +519,9 @@ func (p *Panel) createSession(w http.ResponseWriter, r *http.Request) {
 
 var errUnknownPick = errors.New("unknown agent")
 
-// resolvePicks turns form values into agent ids. A project token invites the
-// representative role of every teammate in that working directory.
+// resolvePicks turns form values into agent ids. A project token invites
+// every candidate in that working directory — the same list the picker
+// showed, so each OpenCode session is invited as itself.
 func (p *Panel) resolvePicks(ctx context.Context, tokens []string) ([]string, error) {
 	var projects map[string][]string
 	for _, token := range tokens {
@@ -518,15 +531,17 @@ func (p *Panel) resolvePicks(ctx context.Context, tokens []string) ([]string, er
 				return nil, err
 			}
 			projects = map[string][]string{}
-			for _, row := range p.groupVisible(ctx, agents, p.loadActivity(ctx).ByAgent) {
-				if !row.Grouped {
-					continue
+			for _, row := range p.pickVisible(ctx, agents, p.loadActivity(ctx).ByAgent) {
+				ids := make([]string, 0, len(row.Members)+1)
+				for _, m := range row.Members {
+					ids = append(ids, m.ID)
 				}
-				ids := make([]string, len(row.Members))
-				for i, m := range row.Members {
-					ids[i] = m.ID
+				if !row.Grouped && row.ID != AdminAgentID {
+					ids = append(ids, row.ID)
 				}
-				projects[row.Workdir] = ids
+				if wd, ok := projectDir(row.Workdir); ok && len(ids) > 0 {
+					projects[wd] = ids
+				}
 			}
 			break
 		}

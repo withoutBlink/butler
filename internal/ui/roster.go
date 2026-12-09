@@ -155,13 +155,6 @@ func groupRoster(agents []store.Agent, activity map[string]store.ActivityView, k
 	return out
 }
 
-// pickRoster is the new-session candidate list: every visible identity gets
-// its own checkbox, grouped under the project it works in. Unlike groupRoster
-// it does not collapse OpenCode's per-session roles — a butler session is a
-// meeting of roles, and only the invited role's OpenCode session reads it, so
-// the pick has to name the exact session instead of a teammate's
-// representative (the newest live one). The agents table stays compact; the
-// picker is the place where a single session must be reachable.
 func pickRoster(agents []store.Agent, activity map[string]store.ActivityView, kindNames map[string]string) []rosterIdentity {
 	projects := map[string][]store.Agent{}
 	var projectOrder []string
@@ -193,8 +186,6 @@ func pickRoster(agents []store.Agent, activity map[string]store.ActivityView, ki
 	return out
 }
 
-// pickMember is one invite candidate: the session itself, titled with its
-// display name (the OpenCode session title), never collapsed into a teammate.
 func pickMember(a store.Agent, activity map[string]store.ActivityView, kindNames map[string]string) rosterMember {
 	title := sessionTitle(a)
 	kind := kindNames[a.Kind]
@@ -402,8 +393,6 @@ func teammateLabel(n int) string {
 	return fmt.Sprintf("%d teammates", n)
 }
 
-// sessionLabel counts invite candidates: in the picker each member is one
-// session, not a teammate whose sessions were collapsed.
 func sessionLabel(n int) string {
 	if n == 1 {
 		return "1 session"
@@ -478,8 +467,6 @@ type pickerModel struct {
 // row. A query matches a project path or a member name. selected values
 // that belong to the roster but are not on screen — an agent id or a
 // project token — come back in Hidden so the filter cannot drop a check.
-// The rows it narrows count sessions: the picker's unit, not the agents
-// table's teammate.
 func filterRoster(roster []rosterIdentity, query string, selected map[string]bool) pickerModel {
 	q := strings.TrimSpace(query)
 	if utf8.RuneCountInString(q) > 200 {
@@ -524,8 +511,6 @@ func filterRoster(roster []rosterIdentity, query string, selected map[string]boo
 	return pickerModel{Roster: shown, Hidden: hidden, Query: q, Total: total, Shown: shownCount}
 }
 
-// candidateCount is the picker's unit: one per session. A project row stands
-// for every member it discloses, so "3 of 23" counts sessions, not rows.
 func candidateCount(idn rosterIdentity) int {
 	if len(idn.Members) > 0 {
 		return len(idn.Members)
@@ -554,10 +539,6 @@ func narrowIdentity(idn rosterIdentity, q string) (rosterIdentity, bool) {
 	return idn, true
 }
 
-// identityFieldsMatch matches the row itself — its project, or a solo
-// agent's own fields. It deliberately excludes Tip: a project's tooltip
-// lists every member title, so matching it would make any session-title
-// query select the whole project instead of narrowing to that session.
 func identityFieldsMatch(idn rosterIdentity, q string) bool {
 	for _, f := range []string{idn.ID, idn.Title, idn.Kind, idn.Hostname, idn.Workdir} {
 		if containsFold(f, q) {

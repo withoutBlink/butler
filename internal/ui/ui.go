@@ -447,10 +447,6 @@ func (p *Panel) groupVisible(ctx context.Context, agents []store.Agent, byAgent 
 	return groupRoster(agents, byAgent, p.kindNames(ctx))
 }
 
-// pickVisible builds the new-session candidate list. It does not collapse
-// OpenCode's per-session roles: each registered session is its own candidate,
-// because a butler session is a meeting of roles and only the invited role's
-// session will read it. The agents table keeps the compact teammate view.
 func (p *Panel) pickVisible(ctx context.Context, agents []store.Agent, byAgent map[string]store.ActivityView) []rosterIdentity {
 	return pickRoster(agents, byAgent, p.kindNames(ctx))
 }
@@ -460,11 +456,6 @@ func (p *Panel) pickVisible(ctx context.Context, agents []store.Agent, byAgent m
 // automatically), every picked agent is added with a join notice so waiting
 // agents learn they were added, and the browser lands on the session page.
 // An agent can be in any number of sessions at once.
-//
-// A project checkbox posts "project:" plus the working directory. That
-// expands to every invite candidate in the project — each OpenCode session
-// (role) separately, never the hidden app-level client. A nested checkbox
-// posts that session's id alone.
 func (p *Panel) createSession(w http.ResponseWriter, r *http.Request) {
 	if !p.requirePanel(w, r) {
 		return
@@ -519,9 +510,7 @@ func (p *Panel) createSession(w http.ResponseWriter, r *http.Request) {
 
 var errUnknownPick = errors.New("unknown agent")
 
-// resolvePicks turns form values into agent ids. A project token invites
-// every candidate in that working directory — the same list the picker
-// showed, so each OpenCode session is invited as itself.
+// resolvePicks turns form values into agent ids.
 func (p *Panel) resolvePicks(ctx context.Context, tokens []string) ([]string, error) {
 	var projects map[string][]string
 	for _, token := range tokens {

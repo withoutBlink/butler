@@ -13,11 +13,6 @@ import (
 	"butler/internal/store"
 )
 
-// TestDashboardGroupsSiblingRoster is the crowded panel: many OpenCode
-// sessions under one install, a second install, and ordinary single-identity
-// teammates. The new-session picker must list every registered session — a
-// butler session is a meeting of roles, and only the invited role's OpenCode
-// session reads it — while the agents table stays a compact teammate view.
 func TestDashboardGroupsSiblingRoster(t *testing.T) {
 	srv, st, _, adminTok := newPanel(t)
 	ctx := context.Background()
@@ -102,9 +97,6 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 	form := section(body, `class="new-session-form"`, `</form>`)
 	agents := section(body, `<section class="agents">`, `</section>`)
 
-	// One project row for /work/app (Codex + every OpenCode session), Pi
-	// alone, the other install as its own group. The picker lists sessions,
-	// not one collapsed teammate per kind.
 	if got := strings.Count(form, `class="roster-item`); got != 3 {
 		t.Fatalf("picker rows: got %d want 3\n%s", got, form)
 	}
@@ -114,7 +106,6 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 	for _, want := range []string{
 		`value="project:/work/app"`,
 		`value="codex-1"`, `value="pi-1"`,
-		// Every registered OpenCode session is its own candidate.
 		`value="role-new"`, `value="role-older-live"`, `value="role-ancient"`,
 		`value="role-history"`, `value="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"`,
 		`value="other-recent"`, `value="other-old"`,
@@ -128,8 +119,6 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 			t.Fatalf("picker missing %q\n%s", want, form)
 		}
 	}
-	// Projects start collapsed in the picker (the list is long) and open in
-	// the agents table (the roster is already condensed there).
 	if strings.Contains(form, `<details class="project" open>`) {
 		t.Fatalf("new-session projects should start collapsed:\n%s", form)
 	}
@@ -139,8 +128,6 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 	if !strings.Contains(agents, `<details class="project" open>`) {
 		t.Fatalf("agents table projects should stay expanded:\n%s", agents)
 	}
-	// Filtering by a session title narrows the project to that session; it
-	// must not select the whole project through the "invites ..." tooltip.
 	fresp, ferr := client.Get(srv.URL + "/panel/picks?pick=" + url.QueryEscape("Review the board"))
 	if ferr != nil {
 		t.Fatalf("picks: %v", ferr)
@@ -164,7 +151,6 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 		t.Fatalf("title filter matched nothing:\n%s", fpage)
 	}
 
-	// The teammate label is the agents table's vocabulary, not the picker's.
 	if strings.Contains(form, ">OpenCode</span>") {
 		t.Fatalf("picker should name sessions, not the collapsed teammate:\n%s", form)
 	}
@@ -175,8 +161,7 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 		t.Fatalf("a one-agent project should not be a disclosure:\n%s", sectionOf(form, "Pi"))
 	}
 
-	// Header + admin + the app project + Pi + the other OpenCode. Every row
-	// is labelled by its working directory, so the project label is the path.
+	// Header + admin + the app project + Pi + the other OpenCode.
 	if got := strings.Count(agents, "<tr>"); got != 5 {
 		t.Fatalf("agents rows: got %d\n%s", got, agents)
 	}
@@ -196,13 +181,11 @@ func TestDashboardGroupsSiblingRoster(t *testing.T) {
 		t.Fatalf("project row should list teammates:\n%s", appRow)
 	}
 
-	// The project checkbox invites every candidate in it — each session.
 	sid := createSession(t, client, srv.URL, "invite the project", "project:/work/app")
 	assertParticipants(t, st, sid, "admin", "codex-1", "role-new", "role-older-live", "role-ancient", "role-history", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 	assertNotParticipants(t, st, sid, hidden, "client-other", "pi-1", "other-recent", "other-old")
 	assertJoinNotices(t, st, sid, 6, "Codex", "Ship the roster", "Review the board", "Ancient notes", "Fix read marks", "Port the parser")
 
-	// Checking one session invites exactly that session, not a teammate.
 	sid = createSession(t, client, srv.URL, "just opencode", "role-older-live")
 	assertParticipants(t, st, sid, "admin", "role-older-live")
 	assertNotParticipants(t, st, sid, "role-new", "codex-1", hidden, "role-ancient")
@@ -350,8 +333,6 @@ func TestDashboardScalesLongTitles(t *testing.T) {
 		`class="agents-scroll"`,
 		`hx-get="/panel/picks"`,
 		`class="clip"`,
-		// The session title lives in the picker now (kind-prefixed tooltip);
-		// the agents table labels the row by working directory instead.
 		`title="codex — ` + long + ` (long-1)"`,
 		`title="/workspace/agents/extremely/long/working/directory/that/should/not/stretch/the/table"`,
 		`title="host-with-a-very-long-hostname.example"`,

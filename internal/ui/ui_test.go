@@ -278,10 +278,6 @@ func TestDashboardShowsRegistrationInfo(t *testing.T) {
 	if _, err := st.CreateAgent(ctx, "codex-laptop", "codex-laptop", "codex", "laptop.local", "/Users/andrew/proj", ""); err != nil {
 		t.Fatalf("create agent: %v", err)
 	}
-	// A per-session agent: its title is the session name, but the agents
-	// table labels the row by the working directory (the project); the
-	// title carries the session identity inside the disclosure and the
-	// new-session picker.
 	if _, err := st.CreateAgent(ctx, "opencode:fix-read-marks", "Fix read marks", "opencode", "laptop.local", "/Users/andrew/proj", "ses_one"); err != nil {
 		t.Fatalf("create session agent: %v", err)
 	}
@@ -305,12 +301,9 @@ func TestDashboardShowsRegistrationInfo(t *testing.T) {
 			t.Fatalf("agents table missing %q in:\n%s", want, agents)
 		}
 	}
-	// The title column is gone: the working directory is the row's label.
 	if strings.Contains(agents, "<th>Title</th>") {
 		t.Fatalf("agents table should not carry a Title column:\n%s", agents)
 	}
-	// The session identity is still reachable: in the project disclosure
-	// and in the new-session picker.
 	for _, want := range []string{"Fix read marks", "opencode:fix-read-marks"} {
 		if !strings.Contains(string(body), want) {
 			t.Fatalf("dashboard missing %q in:\n%s", want, string(body))

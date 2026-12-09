@@ -248,7 +248,6 @@ func TestFilterRosterKeepsSelection(t *testing.T) {
 		groupB.ID: {State: store.ActivityOffline},
 	}, map[string]string{"opencode": "OpenCode"})
 
-	// Counts are sessions, not rows: 3 rows hold 4 candidates.
 	all := filterRoster(roster, "", nil)
 	if all.Total != 4 || all.Shown != 4 || len(all.Hidden) != 0 || len(all.Roster) != 3 {
 		t.Fatalf("unfiltered: %+v", all)
@@ -264,8 +263,6 @@ func TestFilterRosterKeepsSelection(t *testing.T) {
 		t.Fatalf("long title missing from picker model: %+v", all.Roster)
 	}
 
-	// A session title narrows the project to that session — it must not
-	// match the project through its "invites ..." tooltip.
 	narrow := filterRoster(roster, "Port the", map[string]bool{"other": true, "ghost": true})
 	if narrow.Shown != 1 || narrow.Total != 4 {
 		t.Fatalf("shown %d total %d", narrow.Shown, narrow.Total)
@@ -286,13 +283,11 @@ func TestFilterRosterKeepsSelection(t *testing.T) {
 		t.Fatalf("title query should narrow to one session: %+v", app)
 	}
 
-	// A member id narrows the same way.
 	byID := filterRoster(roster, "role-other", nil)
 	if byID.Shown != 1 || len(byID.Roster) != 1 || byID.Roster[0].Members[0].ID != "role-other" {
 		t.Fatalf("id query: %+v", byID)
 	}
 
-	// A project query keeps every session in it.
 	byDir := filterRoster(roster, "/app", nil)
 	if byDir.Shown != 2 || len(byDir.Roster) != 1 || len(byDir.Roster[0].Members) != 2 {
 		t.Fatalf("project query: %+v", byDir)
@@ -326,9 +321,6 @@ func memberIDs(members []rosterMember) string {
 	return strings.Join(out, ",")
 }
 
-// The new-session picker names sessions, not one collapsed teammate: every
-// registered OpenCode session in a project is its own candidate, because only
-// the invited role's session reads the meeting.
 func TestPickRosterListsEverySession(t *testing.T) {
 	r1 := agent("role-a", "Ship the parser", "opencode", "box", "/work/app", "s1", 50)
 	r2 := agent("role-b", "Review the board", "opencode", "box", "/work/app", "s2", 40)
